@@ -738,8 +738,8 @@
             // VÀ Tự động nhúng Video YouTube
             tempDiv.querySelectorAll('a').forEach(a => {
                 const url = a.href;
-                // Regex tìm Video ID của YouTube (hoạt động với youtube.com và youtu.be)
-                const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
+                // Regex tìm Video ID của YouTube, bao gồm link Shorts và youtu.be
+                const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:shorts|v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
                 const match = url.match(ytRegex);
 
                 const isNakedLink = a.textContent.trim() === url.trim() || a.textContent.trim() === url.replace(/^https?:\/\//, '').trim();
