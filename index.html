@@ -191,7 +191,7 @@
 
     <script>
         // === MẪU CSS CỦA BẠN ===
-        const userCSS = `<style>
+        const userCSS = `
         /* * GIỚI HẠN PHẠM VI CSS TUYỆT ĐỐI (SCOPE):
          * Đã loại bỏ hoàn toàn định dạng cho thẻ 'body' toàn cục để tránh lỗi vỡ viền trang quản trị (CMS Admin).
          * Toàn bộ CSS bên dưới đều bắt đầu bằng .blog-container và sử dụng !important để chống lỗi theme đè màu.
@@ -454,43 +454,51 @@
             color: #1d4ed8 !important; /* Đậm màu xanh hơn khi di chuột */
         }
 
-        /* Table of contents đơn giản */
-        .blog-container .toc {
-            background-color: #f8f9fa !important;
-            padding: 20px !important;
-            border-radius: 6px !important;
-            border: 1px solid #e9ecef !important;
-            margin-bottom: 40px !important;
-        }
-
-        .blog-container .toc h3 {
-            margin-top: 0 !important;
-            font-weight: 700 !important;
-        }
-        
-        /* BẢO VỆ MỤC LỤC KHÔNG BỊ DÍNH DẤU CHẤM ĐEN */
-        .blog-container .toc ul,
-        .blog-container .toc li {
-            list-style-type: none !important;
-            padding-left: 0 !important;
-        }
-        
-        .blog-container .toc a {
-            font-weight: normal !important; /* Bỏ in đậm cho mục lục */
-            color: #333333 !important; /* Đổi màu chữ mục lục thành đen */
-        }
-        
-        .blog-container .toc a:hover {
-            color: #3498db !important; /* Di chuột vào mới đổi thành màu xanh */
-        }
-
         /* Responsive */
         @media (max-width: 600px) {
             .blog-container {
                 padding: 5px !important;
             }
         }
-    </style>`;
+        `;
+
+        // Chỉ xử lý CSS cố định của ứng dụng. CSS trong nội dung bài được giữ nguyên.
+        const compactArticleCSS = userCSS.replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\s+/g, ' ')
+            .replace(/\s*([{},:;!])\s*/g, '$1')
+            .replace(/;}/g, '}')
+            .trim();
+
+        function getArticleCSS(article) {
+            // Lọc từng selector trong nhóm và giữ nguyên thứ tự cascade, kể cả trong @media.
+            return compactArticleCSS.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectorList, declarations) => {
+                const selectors = selectorList.split(',').filter(selector => {
+                    const structure = selector.replace(/:hover\b/g, '');
+                    return article.matches(structure) || article.querySelector(structure);
+                });
+                return selectors.length ? `${selectors.join(',')}{${declarations}}` : '';
+            });
+        }
+
+        const articleBlockTags = new Set([
+            'BLOCKQUOTE', 'DIV', 'FIGURE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+            'HR', 'OL', 'P', 'PRE', 'TABLE', 'UL'
+        ]);
+
+        function compactArticleHTML(article) {
+            for (const node of article.childNodes) {
+                if (node.nodeType !== Node.TEXT_NODE || !/^[\t\n\r ]+$/.test(node.data)) continue;
+
+                const previous = node.previousSibling;
+                const next = node.nextSibling;
+                if ((!previous || articleBlockTags.has(previous.nodeName)) &&
+                    (!next || articleBlockTags.has(next.nodeName))) {
+                    node.data = '';
+                }
+            }
+
+            return article.outerHTML;
+        }
 
         // Cấu hình bộ dịch Marked.js tiêu chuẩn có tích hợp Highlight.js để tô màu Code
         marked.setOptions({
@@ -728,7 +736,7 @@
             }
 
             // Dịch Markdown sang HTML thô
-            let rawHtml = marked.parse(rawMarkdown);
+            const rawHtml = marked.parse(rawMarkdown);
 
             // --- XỬ LÝ HTML BẰNG DOM (ROBUST) ĐỂ THÊM TARGET=_BLANK VÀ FIGURE ---
             const tempDiv = document.createElement('div');
@@ -748,13 +756,9 @@
                 // Nhúng video nếu là link đứng một mình trên 1 dòng hoặc là link trần
                 if (match && (isOnlyChildOfP || isNakedLink)) {
                     const videoId = match[1];
-                    const iframeHtml = `
-                        <div class="video-responsive">
-                            <iframe src="https://www.youtube.com/embed/${videoId}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-                        </div>
-                    `;
+                    const iframeHtml = `<div class="video-responsive"><iframe src="https://www.youtube.com/embed/${videoId}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
                     const wrapper = document.createElement('div');
-                    wrapper.innerHTML = iframeHtml.trim();
+                    wrapper.innerHTML = iframeHtml;
                     const videoEl = wrapper.firstChild;
 
                     // Thay thế an toàn
@@ -820,23 +824,14 @@
             // Nếu người dùng lỡ copy dính mục lục từ nguồn khác, có thể tự động xóa đi (tùy chọn)
             tempDiv.querySelectorAll('.toc').forEach(el => el.remove());
 
-            rawHtml = tempDiv.innerHTML;
-
-            const finalHTML = `
-<!-- BẮT ĐẦU ĐOẠN CODE BÀI VIẾT -->
-${userCSS}
-
-<div class="blog-container">
-${rawHtml}
-</div>
-<!-- KẾT THÚC ĐOẠN CODE BÀI VIẾT -->
-`;
+            tempDiv.className = 'blog-container';
+            const finalHTML = `<style>${getArticleCSS(tempDiv)}</style>${compactArticleHTML(tempDiv)}`;
             
             // Cập nhật vùng Preview (Chỉ đẩy HTML vào, trình duyệt sẽ tự đọc tag <style>)
             previewContainer.innerHTML = finalHTML;
             
             // Cập nhật vùng Code Export
-            htmlOutput.value = finalHTML.trim();
+            htmlOutput.value = finalHTML;
         }
 
         // Sự kiện nút Render
@@ -864,12 +859,27 @@ ${rawHtml}
             htmlOutput.value = '';
         }
 
-        function copyCode() {
-            htmlOutput.select();
-            htmlOutput.setSelectionRange(0, 99999);
-            document.execCommand("copy");
+        async function copyCode() {
+            const html = htmlOutput.value;
+            if (!html) {
+                showToast("Vui lòng render nội dung trước khi sao chép!", "#EF4444");
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(html);
+            } catch {
+                htmlOutput.focus();
+                htmlOutput.select();
+                try {
+                    if (!document.execCommand('copy')) throw new Error('Copy failed');
+                } catch {
+                    showToast("Hãy nhấn Ctrl+C để sao chép đoạn HTML đã chọn.", "#EF4444");
+                    return;
+                }
+            }
+
             showToast("Đã copy Code HTML!", "#3b82f6");
-            window.getSelection().removeAllRanges();
         }
 
         // Cấu hình Toast
